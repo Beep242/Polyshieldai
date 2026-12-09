@@ -50,6 +50,15 @@ def main() -> None:
     banner("Host's view: what can be recovered without authorization?")
     print("  The host has only ciphertext + nonce. No key, no grant => no logic.")
 
+    banner("Per-build mutation: encode the same source a second time")
+    module2 = SecureModule()
+    unit2 = encode(module2, "price_quote", PRICING_RULE, PARAMS, entrypoint="quote")
+    print(f"  build #1 representation: {unit.meta['ir_ops']} instructions")
+    print(f"  build #2 representation: {unit2.meta['ir_ops']} instructions")
+    print(f"  ciphertexts differ: {unit.ciphertext != unit2.ciphertext}")
+    print("  Same source, same results (shown below) -- but a different, freshly")
+    print("  mutated representation sealed under a different off-host seed.")
+
     banner("Layers 2+3 - authorized decode and sandboxed execution")
     runtime = SecureRuntime(module, requester="billing-service")
     cases = [

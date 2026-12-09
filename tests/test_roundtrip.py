@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sys
 
-from polyshield import crypto
+from polyshield import crypto, mutation, vm
 from polyshield.dsl import compile_source, CompileError
 from polyshield.encoder import encode
 from polyshield.representation import ProtectedUnit
@@ -84,6 +84,48 @@ def main() -> int:
     except CompileError:
         rej2 = True
     check("unknown parameter rejected", rej2)
+
+    print("per-build mutation")
+    # The representation must differ every build but compute the same result.
+    expr = "max(floor, base * units - loyalty_years * 2.0)"
+    params = ["base", "units", "floor", "loyalty_years"]
+    inputs_cases = [
+        {"base": 10.0, "units": 5, "floor": 20.0, "loyalty_years": 0},
+        {"base": 10.0, "units": 50, "floor": 20.0, "loyalty_years": 3},
+        {"base": 2.0, "units": 1, "floor": 99.0, "loyalty_years": 40},
+    ]
+
+    m1 = SecureModule(); u1 = encode(m1, "u", expr, params)
+    m2 = SecureModule(); u2 = encode(m2, "u", expr, params)
+    rt1, rt2 = SecureRuntime(m1), SecureRuntime(m2)
+    same_result = all(rt1.invoke(u1, c) == rt2.invoke(u2, c) for c in inputs_cases)
+    check("two builds compute identical results", same_result)
+    check("two builds differ in ciphertext", u1.ciphertext != u2.ciphertext)
+    check("two builds differ in representation length" if u1.meta["ir_ops"] != u2.meta["ir_ops"]
+          else "two builds differ (same length, different bytes)",
+          u1.ciphertext != u2.ciphertext)
+
+    # Mutation is deterministic given a seed (a build is reproducible)...
+    code = compile_source(expr, params)
+    check("same seed -> identical mutation",
+          mutation.mutate(code, b"seed-A") == mutation.mutate(code, b"seed-A"))
+    # ...but different across seeds.
+    check("different seed -> different mutation",
+          mutation.mutate(code, b"seed-A") != mutation.mutate(code, b"seed-B"))
+
+    # Mutation is result-preserving against a direct canonical-IR run.
+    demuted = mutation.demutate(mutation.mutate(code, b"seed-A"))
+    equiv = True
+    for c in inputs_cases:
+        if vm.run(demuted, c) != vm.run(code, c):
+            equiv = False
+    check("mutated IR equals canonical IR on every input", equiv)
+    # Mutation genuinely adds instructions (junk prologue / dead blocks / tail).
+    check("mutation injects junk (longer than canonical)", len(demuted) > len(code))
+    # The opcode vocabulary is remapped, not the canonical names.
+    tokens = [tok for tok, _ in mutation.mutate(code, b"seed-A")["code"]]
+    check("opcode vocabulary is remapped",
+          all(t not in mutation.CANONICAL_OPS for t in tokens))
 
     print()
     if _failures:

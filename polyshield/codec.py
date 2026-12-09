@@ -1,7 +1,9 @@
-"""Serialize the IR instruction list to/from bytes for sealing.
+"""Serialize the sealed payload to/from bytes.
 
-Kept separate from the representation so the wire format of the *plaintext*
-(what lives only inside the secure module) is defined in one place.
+The payload is what lives only inside the secure module's key domain: the
+inverse opcode map plus the mutated instruction list produced by mutation.py.
+Keeping its wire format here means the plaintext representation is defined in one
+place, separate from the opaque ProtectedUnit the host holds.
 """
 
 from __future__ import annotations
@@ -9,11 +11,9 @@ from __future__ import annotations
 import json
 
 
-def ir_to_bytes(code: list) -> bytes:
-    # Tuples -> lists for JSON; the VM treats both the same on the way back.
-    return json.dumps(code, separators=(",", ":")).encode("utf-8")
+def payload_to_bytes(payload: dict) -> bytes:
+    return json.dumps(payload, separators=(",", ":")).encode("utf-8")
 
 
-def ir_from_bytes(blob: bytes) -> list:
-    raw = json.loads(blob.decode("utf-8"))
-    return [(op, (tuple(arg) if isinstance(arg, list) else arg)) for op, arg in raw]
+def payload_from_bytes(blob: bytes) -> dict:
+    return json.loads(blob.decode("utf-8"))
