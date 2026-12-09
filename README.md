@@ -15,7 +15,10 @@ back *results*; it never holds the proprietary logic in readable form.
 
 ## Run it
 
-Pure Python standard library, no dependencies, Python 3.10+.
+Python 3.10+. Runs on the standard library alone. Optionally
+`pip install -r requirements.txt` (the `cryptography` package) to upgrade the
+AEAD from the stdlib stand-in to AES-256-GCM automatically — nothing else
+depends on it.
 
 ```powershell
 python -m polyshield.demo
@@ -61,7 +64,9 @@ no imports, and no attribute access.
   injection — so two builds of the same source ship different blobs while
   computing identical results. Every mutation is provably result-preserving and
   covered by tests (`polyshield/mutation.py`).
-- Encrypt-then-MAC sealing with integrity checking (tampering is detected).
+- Authenticated encryption with integrity checking (tampering is detected):
+  AES-256-GCM when `cryptography` is installed, a stdlib encrypt-then-MAC
+  stand-in otherwise. `crypto.AEAD_BACKEND` reports which is active.
 - Per-call authorization that is single-use, time-boxed, and audit-logged.
 - A sandboxed executor whose entire attack surface is one small file.
 
@@ -75,38 +80,36 @@ no imports, and no attribute access.
   isolation; a privileged process could read the keys. It stands in for the
   secure element (PCIe card / USB-C dongle / OEM module) so the *protocol*
   between layers is concrete.
-- **Crypto is a stdlib stand-in** (SHA-256 CTR keystream + HMAC), not a vetted
-  AEAD. Production would use AES-256-GCM or ChaCha20-Poly1305 in the hardware
-  module. See the warning in `polyshield/crypto.py`.
+- **Crypto runs in host-visible code, not in hardware.** With `cryptography`
+  installed the seal is real AES-256-GCM; without it, a stdlib encrypt-then-MAC
+  stand-in (SHA-256 CTR + HMAC — do not rely on it for real protection). Either
+  way, in production the AEAD and the keys would live inside the secure hardware
+  module, never in host code. See the note in `polyshield/crypto.py`.
 - **The protected logic is a small expression DSL**, not arbitrary code.
 
-## Assumptions I made (please redirect if any are wrong)
+## Design decisions & context
 
-The request was just "start work on PolyShield AI" and you were away, so I made
-these calls to get something concrete running:
-
-1. **This is the AI obfuscator side, not the hardware side.** The existing
-   `E:\Poly-Gaurd` repo is the hardware/firmware appliance ("PolyShield
-   Guardian"), and its own `CLAUDE.md` says the PolyShield *obfuscator* is a
-   separate repo. The project topic here describes the AI encoder/decoder/
-   runtime concept, so I built that as a new, separate prototype.
-2. **This empty repo (`E:\polyshieldai`,
-   `github.com/Beep242/Polyshieldai.git`) is the intended home for it.** It was
-   already git-initialized with that remote and had no commits.
-3. **Python for a fast, dependency-free, readable demo.** Your other PolyShield
-   work is Rust/TS; if you want this prototype in Rust (or merged into the
-   Guardian workspace), say so and I'll port it.
-4. **I did not commit or push anything.** Everything is local, on `main`,
-   uncommitted, per the "keep it local" guidance. Tell me if you want it
-   committed to the dev branch and a draft PR opened.
+1. **This is the AI obfuscator side, not the hardware side.** `E:\Poly-Gaurd`
+   is the hardware/firmware appliance ("PolyShield Guardian"); the main
+   `E:\Code-Cove` repo is the Rust source obfuscator (`shield`). This repo is
+   the AI encoder/decoder/runtime concept from the project topic, built as its
+   own prototype.
+2. **Python, for a readable, near-dependency-free demo.** The rest of PolyShield
+   is Rust/TS. If this should be ported to Rust or surfaced inside the main
+   PolyShield GUI as a tab, that's a cross-language step not yet taken — see the
+   project thread.
+3. **Still a concept prototype.** The transform is rule-based (not a learned
+   model) and the secure module is in-process memory (not real hardware); see
+   "What is real vs. stubbed" above.
 
 ## Likely next steps
 
 - Swap the rule-based transform for a real model-driven one (per-build mutation
   is now implemented in `polyshield/mutation.py`; the learned-representation step
   is the remaining gap — ties into Guardian's `polyshield-mutation` idea).
-- Replace the stdlib crypto with a real AEAD and move key custody into an actual
-  secure element or TEE.
+- Move key custody and the AEAD itself into an actual secure element or TEE
+  (AES-256-GCM is wired up via `cryptography`, but it still runs in host-visible
+  code here).
 - Widen the DSL, or support protecting real compiled functions instead of a
   toy expression language.
 - Decide whether this lives standalone or inside the `Poly-Gaurd` host

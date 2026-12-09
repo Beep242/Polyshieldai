@@ -10,6 +10,7 @@ the secure module's audit log records every authorization.
 
 from __future__ import annotations
 
+from . import crypto
 from .encoder import encode
 from .representation import ProtectedUnit
 from .runtime import SecureRuntime
@@ -36,6 +37,7 @@ def banner(title: str) -> None:
 
 
 def main() -> None:
+    print(f"AEAD backend: {crypto.AEAD_BACKEND}")
     module = SecureModule()
 
     banner("Layer 1 - Encoder: source -> protected representation")

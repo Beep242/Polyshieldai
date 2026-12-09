@@ -85,6 +85,23 @@ def main() -> int:
         rej2 = True
     check("unknown parameter rejected", rej2)
 
+    print("crypto (AEAD)")
+    k = __import__("os").urandom(32)
+    n = crypto.new_nonce()
+    sealed = crypto.seal(k, n, b"secret payload", aad=b"ctx")
+    check("seal/open round-trips", crypto.open_(k, n, sealed, aad=b"ctx") == b"secret payload")
+    try:
+        crypto.open_(k, n, bytes([sealed[0] ^ 1]) + sealed[1:], aad=b"ctx"); ct_ok = False
+    except crypto.IntegrityError:
+        ct_ok = True
+    check("flipped ciphertext rejected", ct_ok)
+    try:
+        crypto.open_(k, n, sealed, aad=b"wrong"); aad_ok = False
+    except crypto.IntegrityError:
+        aad_ok = True
+    check("wrong associated data rejected", aad_ok)
+    print(f"  (backend: {crypto.AEAD_BACKEND})")
+
     print("per-build mutation")
     # The representation must differ every build but compute the same result.
     expr = "max(floor, base * units - loyalty_years * 2.0)"

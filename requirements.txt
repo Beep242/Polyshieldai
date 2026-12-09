@@ -1,0 +1,4 @@
+# Optional. PolyShield AI runs on the Python standard library alone; with this
+# installed the AEAD upgrades from the stdlib stand-in to AES-256-GCM
+# automatically (see polyshield/crypto.py). Nothing else depends on it.
+cryptography>=42.0
