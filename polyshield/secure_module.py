@@ -44,16 +44,23 @@ class SecureModule:
     # unit_id -> key. A real module derives these from a key hierarchy
     # (DRK -> DIK -> MCK -> SCK) and never exposes them like this.
     _keys: dict = field(default_factory=dict)
+    # unit_id -> per-build mutation seed. Held off-host like the key: the host
+    # never sees it, so it cannot reproduce or undo the representation mutation.
+    _seeds: dict = field(default_factory=dict)
     _audit: list = field(default_factory=list)
     grant_ttl_seconds: float = 5.0
 
-    def provision_unit(self, unit_id: str) -> bytes:
-        """Mint and store a fresh key for a unit. Returns it to the encoder only
-        at provisioning time; afterwards it lives solely inside the module."""
+    def provision_unit(self, unit_id: str) -> tuple:
+        """Mint and store a fresh key and mutation seed for a unit. Both are
+        returned to the encoder only at provisioning time; afterwards they live
+        solely inside the module. The seed makes each build's representation
+        unique (see mutation.py)."""
         key = os.urandom(32)
+        seed = os.urandom(16)
         self._keys[unit_id] = key
+        self._seeds[unit_id] = seed
         self._log("provision", unit_id, ok=True)
-        return key
+        return key, seed
 
     def authorize_decode(self, unit_id: str, requester: str) -> Grant:
         """Policy check happens here. This stub authorizes any provisioned unit;
